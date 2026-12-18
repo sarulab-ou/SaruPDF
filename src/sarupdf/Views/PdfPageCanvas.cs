@@ -199,10 +199,13 @@ internal class PdfPageCanvas : ScrollableControl
     {
         var rectangle = bounds[index]; rectangle.Offset(AutoScrollPosition); return rectangle;
     }
+    internal int MostVisiblePage => bounds.Count == 0 ? -1 :
+        Enumerable.Range(0, bounds.Count).MaxBy(i => Rectangle.Intersect(PageBounds(i), ClientRectangle).Height);
+
     internal PdfPageViewState? CapturePageView()
     {
-        if (bounds.Count == 0) return null;
-        int page = Enumerable.Range(0, bounds.Count).MaxBy(i => Rectangle.Intersect(PageBounds(i), ClientRectangle).Height);
+        int page = MostVisiblePage;
+        if (page < 0) return null;
         var rect = PageBounds(page);
         return new(page, rect.Width, (ClientSize.Width / 2.0 - rect.Left) / rect.Width, (ClientSize.Height / 2.0 - rect.Top) / rect.Height);
     }

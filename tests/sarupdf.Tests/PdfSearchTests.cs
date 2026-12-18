@@ -55,15 +55,21 @@ internal static class PdfSearchTests
         text.Text = "SaruPDF"; Key(window, Keys.Enter);
         await WaitUntilAsync(() => status.Text == "1 / 3" && next.Enabled);
         Check(web.CoreWebView2.Find.MatchCount == 3 && web.CoreWebView2.Find.ActiveMatchIndex == 1);
-        using (var stream = new MemoryStream())
+        // Find reports the active match before WebView2 paints its highlight.
+        int highlighted = 0;
+        var paintDeadline = DateTime.UtcNow.AddSeconds(3);
+        do
         {
+            using var stream = new MemoryStream();
             await web.CoreWebView2.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png, stream);
             stream.Position = 0; using var image = new Bitmap(stream);
-            int highlighted = 0;
+            highlighted = 0;
             for (int y = 0; y < image.Height; y++) for (int x = 0; x < image.Width; x++)
             { var color = image.GetPixel(x, y); if (color.R > 190 && color.G > 110 && color.B < 90) highlighted++; }
-            Check(highlighted > 10);
-        }
+            if (highlighted > 10) break;
+            await Task.Delay(100);
+        } while (DateTime.UtcNow < paintDeadline);
+        Check(highlighted > 10);
         next.PerformClick(); await WaitUntilAsync(() => status.Text == "2 / 3" && next.Enabled);
         previous.PerformClick(); await WaitUntilAsync(() => status.Text == "1 / 3" && next.Enabled);
         text.Focus(); Key(window, Keys.Shift | Keys.F3); await WaitUntilAsync(() => status.Text == "3 / 3" && next.Enabled);

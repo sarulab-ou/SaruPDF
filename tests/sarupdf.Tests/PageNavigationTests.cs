@@ -128,6 +128,44 @@ internal static class PageNavigationTests
         host.Controls.Remove(viewer);
     });
 
+    internal static Task VerifyPageStatusAsync(string directory) => PdfEditingTests.OnSurfaceAsync(async host =>
+    {
+        string path = Path.Combine(directory, $"page-status-{Guid.NewGuid():N}.pdf");
+        SamplePdf.Write(path, "Page status");
+        using var window = new PdfWindow(Path.Combine(directory, $"page-status-profile-{Guid.NewGuid():N}"))
+        { TopLevel = false, Dock = DockStyle.Fill };
+        host.Controls.Add(window);
+        window.Show();
+        var status = window.Controls.Find("PageStatus", true).OfType<Label>().Single();
+        var address = window.Controls.Find("AddressBar", true).OfType<TextBox>().Single();
+        Check(!status.Visible);
+        Task Expect(string text) => PdfEditingTests.WaitUntilAsync(() => status.Visible && status.Text == text);
+
+        window.SetDocument(DocumentPath.Open(path));
+        await Expect("1 / 3 ページ");
+        Check(status.Parent == address.Parent && status.Left >= address.Right && status.Width >= status.PreferredWidth);
+        PdfCopyTests.Key(window, Keys.D3);
+        PdfCopyTests.Key(window, Keys.Enter);
+        await Expect("3 / 3 ページ");
+
+        window.ToggleEditMode();
+        var editor = PdfCopyTests.Editor(window);
+        await PdfEditingTests.WaitUntilAsync(() => editor.Visible);
+        PdfEditingTests.RevealPage(editor.Viewer, 1);
+        await Expect("2 / 3 ページ");
+        editor.SelectPage(3);
+        editor.Delete();
+        await Expect("2 / 2 ページ");
+        editor.Undo();
+        await Expect("2 / 3 ページ");
+
+        window.ToggleCommentMode();
+        var comments = (PdfCommentEditor)typeof(PdfWindow).GetField("commentEditor", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(window)!;
+        await PdfEditingTests.WaitUntilAsync(() => comments.Visible && comments.Viewer.Selection is not null);
+        PdfEditingTests.RevealPage(comments.Viewer, 2);
+        await Expect("3 / 3 ページ");
+    });
+
     internal static async Task ExpectColorAsync(WebView2 web, Color expected)
     {
         var deadline = DateTime.UtcNow.AddSeconds(12);

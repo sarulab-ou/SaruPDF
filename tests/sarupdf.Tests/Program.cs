@@ -185,6 +185,7 @@ internal static class Program
         foreach (var (name, run) in PdfSearchTests.Cases(root)) await Test(name, run);
         await Test("rendered PDF changes pages with number + Enter and respects Escape", () => PageNavigationTests.VerifyRenderingAsync(root));
         await Test("opening a PDF fits its page width to a wide window", () => PageNavigationTests.VerifyInitialFitWidthAsync(root));
+        await Test("the address row shows visible and total pages in all modes and after page deletion", () => PageNavigationTests.VerifyPageStatusAsync(root));
         await Test("Ctrl+F searches and highlights PDF matches in all modes", () => PdfSearchTests.VerifyUiAsync(root));
         foreach (var (name, run) in PdfEditingTests.Cases(root)) await Test(name, run);
         await Test("direct page selection and gap context menu move multiple rendered pages", () => PdfEditingTests.VerifyEditorRenderingAsync(root));

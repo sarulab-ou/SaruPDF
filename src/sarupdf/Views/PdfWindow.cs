@@ -13,6 +13,14 @@ internal sealed class PdfWindow : Form
         BackColor = Color.White, ForeColor = Color.FromArgb(65, 74, 90),
         AccessibleName = "表示中の PDF のフルパス"
     };
+    private readonly Label pageStatus = new()
+    {
+        Name = "PageStatus", Dock = DockStyle.Right, AutoSize = true, Visible = false,
+        Padding = new Padding(10, 0, 0, 0), TextAlign = ContentAlignment.MiddleCenter,
+        ForeColor = Color.FromArgb(65, 74, 90), AccessibleName = "現在のページ番号と総ページ数"
+    };
+    private readonly System.Windows.Forms.Timer pageStatusTimer = new() { Interval = 500 };
+    private bool readingViewPageStatus;
     private readonly Panel errorPanel = new() { Dock = DockStyle.Top, Height = 108, Visible = false, Padding = new Padding(12), BackColor = Color.FromArgb(255, 241, 224) };
     private readonly Panel searchPanel = new() { Name = "SearchPanel", Dock = DockStyle.Top, Visible = false, Padding = new Padding(8, 4, 8, 4), BackColor = Color.FromArgb(241, 243, 247) };
     private readonly TextBox searchBox = new() { Name = "SearchText", Dock = DockStyle.Fill, AccessibleName = "検索する文字列" };
@@ -166,6 +174,8 @@ internal sealed class PdfWindow : Form
 
         var addressBar = new Panel { Dock = DockStyle.Top, Height = Font.Height + 14, Padding = new Padding(8, 5, 8, 5), BackColor = Color.FromArgb(247, 248, 251) };
         addressBar.Controls.Add(pathBox);
+        addressBar.Controls.Add(pageStatus);
+        pageStatusTimer.Tick += async (_, _) => await RefreshPageStatusAsync();
 
         searchPanel.Height = Font.Height + 20;
         var searchLayout = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 5, RowCount = 1, Margin = Padding.Empty };
@@ -214,6 +224,7 @@ internal sealed class PdfWindow : Form
         foreach (Control child in content.Controls) child.Dispose();
         content.Controls.Clear();
         CreateViewer(document);
+        pageStatusTimer.Start();
         editMode.Enabled = true;
         commentMode.Enabled = true;
         if (Visible) _ = viewer!.LoadAsync();
@@ -371,6 +382,39 @@ internal sealed class PdfWindow : Form
     }
 
     private PdfPageCanvas? SearchCanvas => editor?.Viewer ?? (PdfPageCanvas?)commentEditor?.Viewer;
+
+    private async Task RefreshPageStatusAsync()
+    {
+        if (!Visible || IsDisposed || WindowState == FormWindowState.Minimized) return;
+        if (SearchCanvas is { Visible: true } canvas)
+        {
+            SetPageStatus(canvas.MostVisiblePage + 1, canvas.PageCount);
+            return;
+        }
+
+        if (readingViewPageStatus || viewer is not { Visible: true } active) return;
+        readingViewPageStatus = true;
+        try
+        {
+            var status = await active.ReadPageStatusAsync();
+            if (!IsDisposed && ReferenceEquals(viewer, active) && active.Visible && SearchCanvas is not { Visible: true })
+                SetPageStatus(status.Page, status.Count);
+        }
+        finally { readingViewPageStatus = false; }
+    }
+
+    private void SetPageStatus(int page, int count)
+    {
+        if (page <= 0 || page > count)
+        {
+            pageStatus.Visible = false;
+            return;
+        }
+        string text = $"{page} / {count} ページ";
+        if (pageStatus.Text != text) pageStatus.Text = text;
+        pageStatus.Visible = true;
+    }
+
     private void OpenSearch()
     {
         CancelPageInput(); searchPanel.Visible = true; searchBox.Focus(); searchBox.SelectAll();
@@ -752,7 +796,12 @@ internal sealed class PdfWindow : Form
 
     protected override void Dispose(bool disposing)
     {
-        if (disposing) { sourceWatcher?.Dispose(); sourceWatcher = null; }
+        if (disposing)
+        {
+            pageStatusTimer.Dispose();
+            sourceWatcher?.Dispose();
+            sourceWatcher = null;
+        }
         base.Dispose(disposing);
     }
 

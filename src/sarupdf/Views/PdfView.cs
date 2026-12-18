@@ -29,6 +29,8 @@ internal sealed class PdfView : UserControl
     private Task restoringView = Task.CompletedTask;
     private Task initializingHistory = Task.CompletedTask;
     private Task initializingExternalComments = Task.CompletedTask;
+    private string? pageStatusSession;
+    private ulong pageStatusNavigation;
     private ulong navigationId;
     public event Action<string>? OpenRequested;
     public event Action? OpenDialogRequested;
@@ -301,6 +303,51 @@ internal sealed class PdfView : UserControl
             return await ReadPageViewAsync().WaitAsync(TimeSpan.FromSeconds(2));
         }
         catch (Exception ex) when (ex is not OutOfMemoryException) { return null; }
+    }
+
+    internal async Task<(int Page, int Count)> ReadPageStatusAsync()
+    {
+        if (!ready || web.CoreWebView2 is not { } core) return default;
+        ulong navigation = navigationId;
+        try
+        {
+            // Read the settled location and leave the renderer free to restore zoom and scroll.
+            await restoringView;
+            if (IsDisposed || !ready || navigationId != navigation || !Visible) return default;
+            if (pageStatusNavigation != navigation && pageStatusSession is { } previous)
+            {
+                pageStatusSession = null;
+                await DetachPageStatusAsync(core, previous);
+            }
+            pageStatusSession ??= await PdfViewportBridge.AttachAsync(core);
+            pageStatusNavigation = navigation;
+            if (pageStatusSession is not { } session) return default;
+            var result = await PdfViewportBridge.EvaluateInSessionAsync(core, session, """
+                (() => {
+                    const viewport = window.viewer?.viewport_;
+                    const count = viewport?.pageDimensions_?.length;
+                    return count > 0 ? { page: viewport.getMostVisiblePage() + 1, count } : null;
+                })()
+                """);
+            if (!IsDisposed && ready && navigationId == navigation &&
+                result is { ValueKind: System.Text.Json.JsonValueKind.Object } status)
+                return (status.GetProperty("page").GetInt32(), status.GetProperty("count").GetInt32());
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            if (pageStatusSession is { } failedSession)
+            {
+                pageStatusSession = null;
+                if (!IsDisposed) await DetachPageStatusAsync(core, failedSession);
+            }
+        }
+        return default;
+    }
+
+    private static async Task DetachPageStatusAsync(CoreWebView2 core, string session)
+    {
+        try { await PdfViewportBridge.DetachAsync(core, session); }
+        catch (Exception ex) when (ex is COMException or InvalidOperationException) { }
     }
 
     private async Task<PdfPageViewState?> ReadPageViewAsync()
