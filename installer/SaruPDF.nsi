@@ -113,8 +113,8 @@ Section "SaruPDF 本体（必須）" SEC_APP
   ${GetSize} "$INSTDIR" "/S=0K" $0 $1 $2
   WriteRegDWORD HKCU "${UNINSTALL_KEY}" "EstimatedSize" $0
   CreateDirectory "$SMPROGRAMS\SaruPDF"
-  CreateShortcut "$SMPROGRAMS\SaruPDF\SaruPDF.lnk" "$INSTDIR\SaruPDF.exe"
-  CreateShortcut "$SMPROGRAMS\SaruPDF\PDF の関連付け.lnk" "$INSTDIR\SaruPDF.exe" "--pdf-association"
+  CreateShortcut "$SMPROGRAMS\SaruPDF\SaruPDF.lnk" "$INSTDIR\SaruPDF.exe" "" "$INSTDIR\SaruPDF.exe" 0
+  CreateShortcut "$SMPROGRAMS\SaruPDF\PDF の関連付け.lnk" "$INSTDIR\SaruPDF.exe" "--pdf-association" "$INSTDIR\SaruPDF.exe" 0
   CreateShortcut "$SMPROGRAMS\SaruPDF\アンインストール.lnk" "$INSTDIR\Uninstall.exe"
 SectionEnd
 
@@ -129,7 +129,7 @@ Section "PDF を開くアプリの候補に登録" SEC_ASSOC
 SectionEnd
 
 Section /o "デスクトップにショートカットを作成" SEC_DESKTOP
-  CreateShortcut "$DESKTOP\SaruPDF.lnk" "$INSTDIR\SaruPDF.exe"
+  CreateShortcut "$DESKTOP\SaruPDF.lnk" "$INSTDIR\SaruPDF.exe" "" "$INSTDIR\SaruPDF.exe" 0
   WriteINIStr "$INSTDIR\SaruPDF.install.ini" "Install" "DesktopShortcut" "1"
 SectionEnd
 
